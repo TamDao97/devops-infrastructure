@@ -1,0 +1,96 @@
+:host {
+  display: block;
+}
+
+.stats-grid {
+  gap: 0.85rem;
+}
+
+.text-amber {
+  color: var(--amber);
+}
+
+.loading-card {
+  display: flex;
+  align-items: center;
+  gap: 0.7rem;
+  min-height: 130px;
+  justify-content: center;
+}
+
+.order-id {
+  display: block;
+  color: #cffafe;
+  font-weight: 700;
+  letter-spacing: 0.04em;
+}
+
+.cell-sub {
+  display: block;
+  margin-top: 0.2rem;
+  color: var(--muted);
+  font-size: 0.72rem;
+  white-space: nowrap;
+}
+
+.product-cell {
+  display: block;
+  max-width: 280px;
+  overflow: hidden;
+  font-weight: 600;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.amount {
+  font-weight: 750;
+  white-space: nowrap;
+}
+
+.date-cell {
+  display: block;
+  font-size: 0.8rem;
+  white-space: nowrap;
+}
+
+.trace-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.35rem;
+  padding: 0.32rem 0.5rem;
+  border: 1px solid rgba(34, 211, 238, 0.24);
+  border-radius: 8px;
+  background: var(--accent-soft);
+  color: #a5f3fc;
+  cursor: pointer;
+  transition: background 120ms ease, border-color 120ms ease;
+}
+
+.trace-chip:hover:not(:disabled) {
+  border-color: rgba(34, 211, 238, 0.5);
+  background: rgba(34, 211, 238, 0.18);
+}
+
+.trace-chip:disabled {
+  opacity: 0.6;
+  cursor: wait;
+}
+
+.trace-chip app-icon {
+  width: 0.85rem;
+  height: 0.85rem;
+}
+
+.trace-chip .mono {
+  font-size: 0.7rem;
+}
+
+.trace-hint {
+  line-height: 1.55;
+}
+
+@media (max-width: 680px) {
+  .stats-grid {
+    grid-template-columns: 1fr 1fr;
+  }
+}

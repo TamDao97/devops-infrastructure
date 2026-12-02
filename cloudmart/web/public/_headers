@@ -1,0 +1,22 @@
+# Cloudflare Pages headers. Keep config.json and index.html uncached so a
+# deployment can point the SPA at a different API without a rebuild.
+/*
+  X-Content-Type-Options: nosniff
+  X-Frame-Options: DENY
+  Referrer-Policy: strict-origin-when-cross-origin
+  Permissions-Policy: camera=(), microphone=(), geolocation=()
+
+/index.html
+  Cache-Control: no-store
+
+/config.json
+  Cache-Control: no-store
+
+/*.js
+  Cache-Control: public, max-age=31536000, immutable
+
+/*.css
+  Cache-Control: public, max-age=31536000, immutable
+
+/*.woff2
+  Cache-Control: public, max-age=31536000, immutable

@@ -1,0 +1,162 @@
+<div class="page stack">
+  <div class="page-head">
+    <div>
+      <span class="eyebrow">Account / Notifications</span>
+      <h2>Notifications inbox</h2>
+      <p class="muted">
+        Notification được tạo bởi consumer RabbitMQ sau khi outbox publisher gửi
+        <code>order.created</code>. Mỗi event id là duy nhất nên redelivery không tạo bản ghi trùng.
+      </p>
+    </div>
+    <div class="row wrap">
+      <button class="btn btn-secondary" type="button" (click)="load()" [disabled]="loading()">
+        <app-icon name="refresh" />
+        Làm mới
+      </button>
+      <a
+        class="btn btn-secondary"
+        [href]="config.config().rabbitmqUrl"
+        target="_blank"
+        rel="noreferrer"
+      >
+        <app-icon name="box" />
+        RabbitMQ
+      </a>
+      <a
+        class="btn btn-secondary"
+        [href]="config.config().grafanaUrl"
+        target="_blank"
+        rel="noreferrer"
+      >
+        <app-icon name="chart" />
+        Grafana
+      </a>
+    </div>
+  </div>
+
+  <div class="inbox-summary">
+    <div class="summary-item">
+      <span class="summary-icon unread-icon"><app-icon name="bell" /></span>
+      <div>
+        <strong>{{ unread() }}</strong>
+        <span>chưa đọc</span>
+      </div>
+    </div>
+    <div class="summary-divider"></div>
+    <div class="summary-item">
+      <span class="summary-icon"><app-icon name="box" /></span>
+      <div>
+        <strong>{{ total() }}</strong>
+        <span>tổng thông báo</span>
+      </div>
+    </div>
+    <div class="summary-divider"></div>
+    <div class="summary-item summary-note">
+      <app-icon name="spark" />
+      <span>Trace context được truyền qua RabbitMQ header</span>
+    </div>
+  </div>
+
+  @if (error()) {
+    <div class="alert alert-danger" role="alert">
+      <app-icon name="alert" />
+      <span>{{ error() }}</span>
+    </div>
+  }
+
+  @if (loading()) {
+    <div class="notification-list">
+      @for (item of [1, 2, 3, 4]; track item) {
+        <div class="card notification-card">
+          <div class="skeleton" style="width: 2.6rem; height: 2.6rem; border-radius: 12px"></div>
+          <div class="notification-body">
+            <div class="skeleton" style="height: 14px; width: 42%"></div>
+            <div class="skeleton" style="height: 12px; width: 78%; margin-top: 0.55rem"></div>
+            <div class="skeleton" style="height: 12px; width: 30%; margin-top: 0.75rem"></div>
+          </div>
+        </div>
+      }
+    </div>
+  } @else if (items().length === 0 && !error()) {
+    <div class="card empty-state">
+      <app-icon name="bell" />
+      <h3>Hộp thư đang trống</h3>
+      <p>
+        Tạo một đơn hàng trong Catalog. Sau khi outbox publish thành công, notification
+        sẽ xuất hiện trong vài giây.
+      </p>
+      <a class="btn btn-primary btn-sm" routerLink="/catalog">
+        <app-icon name="cart" />
+        Mua sản phẩm
+      </a>
+    </div>
+  } @else if (!error()) {
+    <div class="notification-list">
+      @for (item of items(); track item.id) {
+        <article class="card notification-card" [class.unread]="!item.readAt">
+          <span class="notification-icon" [class.unread-icon]="!item.readAt">
+            <app-icon name="bell" />
+          </span>
+
+          <div class="notification-body">
+            <div class="notification-head">
+              <h3>{{ item.title }}</h3>
+              <span class="notification-time">{{ relativeTime(item.createdAt) }}</span>
+            </div>
+            <p class="notification-message">{{ item.message }}</p>
+            <div class="notification-foot">
+              <span class="mono muted">order {{ item.orderId.slice(-10).toUpperCase() }}</span>
+              @if (item.readAt) {
+                <span class="badge badge-success">
+                  <app-icon name="check" />
+                  Đã đọc
+                </span>
+              } @else {
+                <button
+                  class="btn btn-secondary btn-sm"
+                  type="button"
+                  [disabled]="marking() === item.id"
+                  (click)="markRead(item)"
+                >
+                  @if (marking() === item.id) {
+                    <span class="spinner"></span>
+                  } @else {
+                    <app-icon name="check" />
+                  }
+                  Đánh dấu đã đọc
+                </button>
+              }
+            </div>
+          </div>
+        </article>
+      }
+    </div>
+
+    <div class="pagination">
+      <span class="page-info">
+        Hiển thị {{ rangeStart() }}–{{ rangeEnd() }} trên {{ total() }} thông báo
+      </span>
+      <div class="pager-actions">
+        <button
+          class="btn btn-secondary btn-sm"
+          type="button"
+          (click)="setPage(page() - 1)"
+          [disabled]="page() <= 1"
+        >
+          <app-icon name="chevron-left" />
+          Trước
+        </button>
+        <span class="page-info">Trang {{ page() }} / {{ totalPages() }}</span>
+        <button
+          class="btn btn-secondary btn-sm"
+          type="button"
+          (click)="setPage(page() + 1)"
+          [disabled]="page() >= totalPages()"
+        >
+          Sau
+          <app-icon name="chevron-right" />
+        </button>
+      </div>
+    </div>
+  }
+</div>

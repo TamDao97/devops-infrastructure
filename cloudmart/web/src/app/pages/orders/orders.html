@@ -1,0 +1,217 @@
+<div class="page stack">
+  <div class="page-head">
+    <div>
+      <span class="eyebrow">Shop / Orders</span>
+      <h2>Orders &amp; outbox</h2>
+      <p class="muted">
+        Mỗi đơn được xác nhận qua Catalog và Payments, rồi ghi outbox trong cùng MongoDB
+        transaction. RabbitMQ consumer tạo notification idempotent ở service riêng.
+      </p>
+    </div>
+    <div class="row wrap">
+      <button class="btn btn-secondary" type="button" (click)="reload()" [disabled]="loading()">
+        <app-icon name="refresh" />
+        Làm mới
+      </button>
+      <a class="btn btn-secondary" routerLink="/catalog">
+        <app-icon name="grid" />
+        Catalog
+      </a>
+      <a
+        class="btn btn-secondary"
+        [href]="config.config().grafanaUrl + '/d/cloudmart-overview'"
+        target="_blank"
+        rel="noreferrer"
+      >
+        <app-icon name="chart" />
+        Grafana
+      </a>
+    </div>
+  </div>
+
+  @if (session.isAdmin()) {
+    <div class="grid-4 stats-grid">
+      @if (stats(); as summary) {
+        <div class="stat-card">
+          <span class="stat-label"><app-icon name="cart" /> Tổng đơn</span>
+          <div class="stat-value">{{ summary.totalOrders }}</div>
+        </div>
+        <div class="stat-card">
+          <span class="stat-label"><app-icon name="clock" /> Hôm nay</span>
+          <div class="stat-value">{{ summary.ordersToday }}</div>
+        </div>
+        <div class="stat-card">
+          <span class="stat-label"><app-icon name="box" /> Outbox chờ</span>
+          <div class="stat-value" [class.text-amber]="summary.pendingOutbox > 0">
+            {{ summary.pendingOutbox }}
+          </div>
+        </div>
+        <div class="stat-card">
+          <span class="stat-label"><app-icon name="credit-card" /> Doanh thu confirmed</span>
+          <div class="stat-value">{{ summary.revenue | currency: 'USD' : 'symbol' : '1.0-0' }}</div>
+        </div>
+      } @else {
+        @for (item of [1, 2, 3, 4]; track item) {
+          <div class="stat-card">
+            <div class="skeleton" style="height: 12px; width: 42%"></div>
+            <div class="skeleton" style="height: 26px; width: 60%; margin-top: 0.7rem"></div>
+          </div>
+        }
+      }
+    </div>
+  }
+
+  <div class="row-between wrap">
+    <div class="segmented" role="tablist" aria-label="Phạm vi đơn hàng">
+      <button
+        type="button"
+        role="tab"
+        [class.active]="view() === 'mine'"
+        [attr.aria-selected]="view() === 'mine'"
+        (click)="setView('mine')"
+      >
+        Đơn của tôi
+      </button>
+      @if (session.isAdmin()) {
+        <button
+          type="button"
+          role="tab"
+          [class.active]="view() === 'all'"
+          [attr.aria-selected]="view() === 'all'"
+          (click)="setView('all')"
+        >
+          Tất cả đơn · admin
+        </button>
+      }
+    </div>
+    <span class="hint">
+      @if (view() === 'all') {
+        Đang xem toàn bộ đơn của mọi user trên ordersdb.
+      } @else {
+        Mỗi user chỉ đọc được đơn của chính mình qua JWT subject.
+      }
+    </span>
+  </div>
+
+  @if (error()) {
+    <div class="alert alert-danger" role="alert">
+      <app-icon name="alert" />
+      <span>{{ error() }}</span>
+    </div>
+  }
+
+  @if (loading()) {
+    <div class="card card-pad loading-card">
+      <span class="spinner"></span>
+      <span class="muted">Đang tải đơn hàng...</span>
+    </div>
+  } @else if (orders().length === 0 && !error()) {
+    <div class="card empty-state">
+      <app-icon name="cart" />
+      <h3>Chưa có đơn hàng nào</h3>
+      <p>Mua một sản phẩm trong Catalog để tạo trace xuyên service và notification.</p>
+      <a class="btn btn-primary btn-sm" routerLink="/catalog">
+        <app-icon name="grid" />
+        Mở Catalog
+      </a>
+    </div>
+  } @else if (!error()) {
+    <div class="table-wrap">
+      <table class="table">
+        <thead>
+          <tr>
+            <th>Đơn</th>
+            <th>Sản phẩm</th>
+            <th>Tổng tiền</th>
+            <th>Trạng thái</th>
+            <th>Thanh toán</th>
+            <th>Thời gian</th>
+            <th>Trace</th>
+          </tr>
+        </thead>
+        <tbody>
+          @for (order of orders(); track order.id) {
+            <tr>
+              <td>
+                <span class="mono order-id">{{ order.id.slice(-8).toUpperCase() }}</span>
+                @if (view() === 'all') {
+                  <span class="cell-sub">{{ order.userEmail || order.userId }}</span>
+                } @else {
+                  <span class="cell-sub">user {{ order.userId.slice(-6) }}</span>
+                }
+              </td>
+              <td>
+                <span class="product-cell">{{ order.productName }}</span>
+                <span class="cell-sub">
+                  {{ order.quantity }} × {{ order.unitPrice | currency: 'USD' : 'symbol' : '1.0-2' }}
+                </span>
+              </td>
+              <td class="amount">{{ order.totalAmount | currency: 'USD' : 'symbol' : '1.0-2' }}</td>
+              <td>
+                <span [class]="'badge ' + statusClass(order.status)">
+                  <span class="status-dot"></span>
+                  {{ order.status }}
+                </span>
+              </td>
+              <td>
+                <span class="mono muted">{{ order.paymentId ? order.paymentId.slice(-8) : '—' }}</span>
+              </td>
+              <td>
+                <span class="date-cell">{{ order.createdAt | date: 'dd/MM/yyyy' }}</span>
+                <span class="cell-sub">{{ order.createdAt | date: 'HH:mm:ss' }}</span>
+              </td>
+              <td>
+                @if (order.traceId) {
+                  <button
+                    class="trace-chip"
+                    type="button"
+                    [disabled]="copying() === order.id"
+                    (click)="copyTrace(order)"
+                    title="Copy trace id để tra cứu Tempo"
+                  >
+                    <app-icon name="copy" />
+                    <span class="mono">{{ order.traceId.slice(0, 10) }}…</span>
+                  </button>
+                } @else {
+                  <span class="muted">—</span>
+                }
+              </td>
+            </tr>
+          }
+        </tbody>
+      </table>
+    </div>
+
+    <div class="pagination">
+      <span class="page-info">
+        Hiển thị {{ rangeStart() }}–{{ rangeEnd() }} trên {{ total() }} đơn
+      </span>
+      <div class="pager-actions">
+        <button
+          class="btn btn-secondary btn-sm"
+          type="button"
+          (click)="setPage(page() - 1)"
+          [disabled]="page() <= 1"
+        >
+          <app-icon name="chevron-left" />
+          Trước
+        </button>
+        <span class="page-info">Trang {{ page() }} / {{ totalPages() }}</span>
+        <button
+          class="btn btn-secondary btn-sm"
+          type="button"
+          (click)="setPage(page() + 1)"
+          [disabled]="page() >= totalPages()"
+        >
+          Sau
+          <app-icon name="chevron-right" />
+        </button>
+      </div>
+    </div>
+
+    <p class="hint trace-hint">
+      Trace id xuất hiện sau khi request tạo đơn đi qua gateway → orders → catalog → payments.
+      Copy rồi tra trong Grafana/Tempo; log Loki cũng được enrich với <code>trace_id</code>.
+    </p>
+  }
+</div>

@@ -1,0 +1,9 @@
+{
+  "apiBaseUrl": "",
+  "grafanaUrl": "http://localhost:3010",
+  "prometheusUrl": "http://localhost:9095",
+  "alertmanagerUrl": "http://localhost:9096",
+  "tempoUrl": "http://localhost:3205",
+  "rabbitmqUrl": "http://localhost:15672",
+  "mongoExpressUrl": "http://localhost:8089"
+}

@@ -1,0 +1,137 @@
+groups:
+  # ---------------------------------------------------------------------
+  # Recording rules: single source of truth for dashboard + alert queries.
+  # ---------------------------------------------------------------------
+  - name: cloudmart-slo
+    interval: 30s
+    rules:
+      - record: cloudmart:http_requests:rate5m
+        expr: |
+          sum by (service_name) (
+            rate(http_server_request_duration_seconds_count[5m])
+          )
+
+      - record: cloudmart:http_errors:ratio5m
+        expr: |
+          sum by (service_name) (
+            rate(http_server_request_duration_seconds_count{http_response_status_code=~"5.."}[5m])
+          )
+          /
+          clamp_min(
+            sum by (service_name) (
+              rate(http_server_request_duration_seconds_count[5m])
+            ),
+            1e-9
+          )
+
+      - record: cloudmart:http_latency_p95:5m
+        expr: |
+          histogram_quantile(
+            0.95,
+            sum by (le, service_name) (
+              rate(http_server_request_duration_seconds_bucket[5m])
+            )
+          )
+
+      - record: cloudmart:http_success:ratio5m
+        expr: |
+          1 - cloudmart:http_errors:ratio5m
+
+      - record: cloudmart:orders:success_ratio5m
+        expr: |
+          sum(rate(cloudmart_orders_created_total[5m]))
+          /
+          clamp_min(
+            sum(rate(cloudmart_orders_created_total[5m]))
+            + sum(rate(cloudmart_orders_failed_total[5m])),
+            1e-9
+          )
+
+  - name: cloudmart-availability
+    rules:
+      - alert: PublicEndpointDown
+        expr: probe_success{job=~"blackbox-.*"} == 0
+        for: 2m
+        labels:
+          severity: critical
+        annotations:
+          summary: "Endpoint {{ $labels.instance }} is failing synthetic probes"
+          description: >-
+            Blackbox probe {{ $labels.job }} has failed for 2 minutes.
+            Check the gateway, the web container and its upstream services.
+
+      - alert: TelemetryPipelineDown
+        expr: up{job=~"otel-collector(-internal)?"} == 0
+        for: 2m
+        labels:
+          severity: critical
+        annotations:
+          summary: "Telemetry pipeline target {{ $labels.job }} is down"
+          description: "Prometheus cannot scrape {{ $labels.instance }}; dashboards and alerts will be blind."
+
+  - name: cloudmart-golden-signals
+    rules:
+      - alert: HighHttpErrorRate
+        expr: cloudmart:http_errors:ratio5m > 0.05
+        for: 5m
+        labels:
+          severity: warning
+        annotations:
+          summary: "{{ $labels.service_name }} 5xx ratio is above 5%"
+          description: >-
+            {{ $labels.service_name }} has been returning more than 5% 5xx for 5m
+            (current: {{ $value | humanizePercentage }}).
+            Check the service logs and the upstream dependency spans.
+
+      - alert: HighHttpLatencyP95
+        expr: cloudmart:http_latency_p95:5m > 1
+        for: 5m
+        labels:
+          severity: warning
+        annotations:
+          summary: "{{ $labels.service_name }} p95 latency is above 1s"
+          description: >-
+            p95 server latency for {{ $labels.service_name }} is {{ $value | humanizeDuration }}.
+            Correlate with Tempo traces and check for chaos latency.
+
+      - alert: OrderFailureRateHigh
+        expr: cloudmart:orders:success_ratio5m < 0.95
+        for: 5m
+        labels:
+          severity: warning
+        annotations:
+          summary: "Order success ratio is below 95%"
+          description: >-
+            Only {{ $value | humanizePercentage }} of orders succeeded over the last 5m.
+            Inspect orders logs for compensation messages and payment/catalog traces.
+
+  - name: cloudmart-messaging
+    rules:
+      - alert: OutboxBacklog
+        expr: sum(cloudmart_outbox_pending) > 10
+        for: 5m
+        labels:
+          severity: warning
+        annotations:
+          summary: "Order outbox has a backlog of {{ $value }} messages"
+          description: >-
+            The outbox dispatcher is not draining messages. Check RabbitMQ
+            availability, publish errors and Orders logs.
+
+      - alert: NotificationConsumerDisconnected
+        expr: max(cloudmart_rabbitmq_consumer_connected) < 1
+        for: 2m
+        labels:
+          severity: warning
+        annotations:
+          summary: "Notifications consumer is disconnected"
+          description: "Orders will be accepted but notifications will not be persisted until the consumer reconnects."
+
+      - alert: RabbitQueueBacklog
+        expr: sum by (rabbitmq_queue_name) (rabbitmq_message_current{state="ready"}) > 100
+        for: 5m
+        labels:
+          severity: warning
+        annotations:
+          summary: "RabbitMQ queue {{ $labels.rabbitmq_queue_name }} has {{ $value }} ready messages"
+          description: "Consumers may be down or slower than producers."

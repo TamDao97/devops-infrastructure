@@ -1,0 +1,2 @@
+# Cloudflare Pages SPA fallback. Nginx already handles this locally.
+/* /index.html 200

@@ -1,0 +1,219 @@
+<div class="login-shell">
+  <section class="hero">
+    <div class="hero-brand">
+      <span class="brand-mark"><app-icon name="cloud" /></span>
+      <span class="brand-copy">
+        <strong>CloudMart</strong>
+        <small>Observability Lab</small>
+      </span>
+    </div>
+
+    <div class="hero-body">
+      <span class="eyebrow">Production-style microservices lab</span>
+      <h1>Một cửa hàng.<br />Bốn dịch vụ. Toàn bộ tín hiệu.</h1>
+      <p class="hero-lead">
+        Luyện tập tracing, metrics, logging, query optimization và chaos engineering
+        trên một stack chạy thật: YARP, MongoDB, RabbitMQ, OpenTelemetry và Grafana.
+      </p>
+
+      <div class="flow" aria-label="Kiến trúc lab">
+        <div class="flow-node">
+          <app-icon name="grid" />
+          <span>Angular</span>
+        </div>
+        <span class="flow-arrow">→</span>
+        <div class="flow-node">
+          <app-icon name="cloud" />
+          <span>YARP gateway</span>
+        </div>
+        <span class="flow-arrow">→</span>
+        <div class="flow-node">
+          <app-icon name="box" />
+          <span>4 services</span>
+        </div>
+        <span class="flow-arrow">→</span>
+        <div class="flow-node">
+          <app-icon name="database" />
+          <span>Mongo + Rabbit</span>
+        </div>
+      </div>
+
+      <ul class="feature-list">
+        <li>
+          <span class="feature-icon"><app-icon name="chart" /></span>
+          <div>
+            <strong>Trace xuyên service</strong>
+            <span>Tempo, OTel Collector, Serilog OTLP và trace id trên từng đơn hàng.</span>
+          </div>
+        </li>
+        <li>
+          <span class="feature-icon"><app-icon name="database" /></span>
+          <div>
+            <strong>Query lab có explain</strong>
+            <span>So sánh $text index với regex COLLSCAN trên 20.000 sản phẩm seed.</span>
+          </div>
+        </li>
+        <li>
+          <span class="feature-icon"><app-icon name="zap" /></span>
+          <div>
+            <strong>Chaos có kiểm soát</strong>
+            <span>Inject latency, lỗi 100%, flaky 30% hoặc fail-next-5 vào từng service.</span>
+          </div>
+        </li>
+      </ul>
+    </div>
+
+    <div class="hero-foot">
+      <span class="env-chip"><span class="status-dot"></span>Local lab</span>
+      <span>.NET 10</span>
+      <span>·</span>
+      <span>Angular 21</span>
+      <span>·</span>
+      <span>OTel 1.x</span>
+    </div>
+  </section>
+
+  <section class="panel">
+    <div class="panel-card card">
+      <div class="panel-head">
+        <span class="eyebrow">CloudMart workspace</span>
+        <h2>{{ mode === 'login' ? 'Đăng nhập lab' : 'Tạo tài khoản' }}</h2>
+        <p class="muted">
+          {{
+            mode === 'login'
+              ? 'Dùng tài khoản seed hoặc tài khoản bạn đã đăng ký.'
+              : 'Tài khoản mới được tạo với role Customer.'
+          }}
+        </p>
+      </div>
+
+      <div class="segmented auth-tabs" role="tablist" aria-label="Chế độ đăng nhập">
+        <button
+          type="button"
+          role="tab"
+          [class.active]="mode === 'login'"
+          [attr.aria-selected]="mode === 'login'"
+          (click)="setMode('login')"
+        >
+          Đăng nhập
+        </button>
+        <button
+          type="button"
+          role="tab"
+          [class.active]="mode === 'register'"
+          [attr.aria-selected]="mode === 'register'"
+          (click)="setMode('register')"
+        >
+          Đăng ký
+        </button>
+      </div>
+
+      <form class="auth-form" (ngSubmit)="submit()">
+        @if (mode === 'register') {
+          <div class="field">
+            <label for="displayName">Tên hiển thị</label>
+            <input
+              id="displayName"
+              class="input"
+              name="displayName"
+              autocomplete="name"
+              placeholder="Nguyễn Văn DevOps"
+              [(ngModel)]="displayName"
+            />
+          </div>
+        }
+
+        <div class="field">
+          <label for="email">Email</label>
+          <input
+            id="email"
+            class="input"
+            name="email"
+            type="email"
+            autocomplete="email"
+            placeholder="customer@cloudmart.local"
+            [(ngModel)]="email"
+          />
+        </div>
+
+        <div class="field">
+          <label for="password">Mật khẩu</label>
+          <div class="password-field">
+            <input
+              id="password"
+              class="input"
+              name="password"
+              [type]="showPassword ? 'text' : 'password'"
+              [attr.autocomplete]="mode === 'login' ? 'current-password' : 'new-password'"
+              placeholder="Tối thiểu 8 ký tự"
+              [(ngModel)]="password"
+            />
+            <button
+              class="password-toggle"
+              type="button"
+              (click)="showPassword = !showPassword"
+              [attr.aria-label]="showPassword ? 'Ẩn mật khẩu' : 'Hiện mật khẩu'"
+            >
+              {{ showPassword ? 'Ẩn' : 'Hiện' }}
+            </button>
+          </div>
+        </div>
+
+        @if (error) {
+          <div class="alert alert-danger" role="alert">
+            <app-icon name="alert" />
+            <span>{{ error }}</span>
+          </div>
+        }
+
+        <button class="btn btn-primary btn-block auth-submit" type="submit" [disabled]="busy">
+          @if (busy) {
+            <span class="spinner"></span>
+          } @else {
+            <app-icon name="logout" />
+          }
+          <span>{{ mode === 'login' ? 'Đăng nhập' : 'Tạo tài khoản' }}</span>
+        </button>
+      </form>
+
+      <div class="demo-block">
+        <div class="demo-head">
+          <span class="label">Tài khoản seed</span>
+          <span class="badge badge-info">auto seed</span>
+        </div>
+        <div class="demo-grid">
+          <button class="demo-account" type="button" (click)="useAccount('customer')">
+            <app-icon name="user" />
+            <span>
+              <strong>Customer</strong>
+              <small>customer@cloudmart.local</small>
+            </span>
+          </button>
+          <button class="demo-account" type="button" (click)="useAccount('admin')">
+            <app-icon name="sliders" />
+            <span>
+              <strong>Admin</strong>
+              <small>admin@cloudmart.local</small>
+            </span>
+          </button>
+        </div>
+        <p class="hint">
+          Mật khẩu seed mặc định: <code>Customer123!</code> / <code>Admin123!</code>.
+          Có thể đổi bằng biến môi trường trong <code>.env</code>.
+        </p>
+      </div>
+
+      <div class="panel-links">
+        <a [href]="config.config().grafanaUrl" target="_blank" rel="noreferrer">
+          <app-icon name="chart" /> Grafana
+        </a>
+        <a [href]="config.config().prometheusUrl" target="_blank" rel="noreferrer">
+          <app-icon name="spark" /> Prometheus
+        </a>
+        <a [href]="config.config().alertmanagerUrl" target="_blank" rel="noreferrer">
+          <app-icon name="alert" /> Alertmanager
+        </a>
+      </div>
+    </div>
+  </section>
+</div>

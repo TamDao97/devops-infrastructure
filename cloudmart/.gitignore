@@ -1,0 +1,30 @@
+# Local secrets and machine-specific overrides
+.env
+.env.local
+.env.*.local
+
+# .NET build output
+**/bin/
+**/obj/
+**/TestResults/
+*.user
+*.suo
+
+# Angular / Node
+**/node_modules/
+**/dist/
+**/.angular/
+**/.vite/
+
+# Test and tooling output
+loadtest/results/*
+!loadtest/results/.gitkeep
+*.log
+*.trx
+coverage/
+
+# Editors / OS
+.vs/
+.idea/
+.DS_Store
+Thumbs.db

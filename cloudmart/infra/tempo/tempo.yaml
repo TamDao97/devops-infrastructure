@@ -1,0 +1,60 @@
+# Grafana Tempo single-binary configuration for the local lab.
+# Traces are received from the OTel Collector and stored on the tempo-data volume.
+stream_over_http_enabled: true
+
+server:
+  http_listen_port: 3200
+  # Internal gRPC (distributor <-> metrics-generator). Must stay on Tempo's
+  # default 9095: the metrics-generator health checks dial this port, while
+  # OTLP ingest uses 4317/4318 below.
+  grpc_listen_port: 9095
+  log_level: info
+
+distributor:
+  receivers:
+    otlp:
+      protocols:
+        grpc:
+          endpoint: 0.0.0.0:4317
+        http:
+          endpoint: 0.0.0.0:4318
+
+ingester:
+  max_block_duration: 5m
+  trace_idle_period: 10s
+  flush_check_period: 10s
+
+compactor:
+  compaction:
+    block_retention: 168h
+
+# Tempo derives RED metrics and the service graph from traces and remote-writes
+# them into Prometheus. This is what proves that the tracing pipeline is alive.
+metrics_generator:
+  registry:
+    external_labels:
+      source: tempo
+      cluster: cloudmart-lab
+  storage:
+    path: /var/tempo/generator/wal
+    remote_write:
+      - url: http://prometheus:9090/api/v1/write
+        send_exemplars: true
+  traces_storage:
+    path: /var/tempo/generator/traces
+
+storage:
+  trace:
+    backend: local
+    wal:
+      path: /var/tempo/wal
+    local:
+      path: /var/tempo/blocks
+
+overrides:
+  defaults:
+    metrics_generator:
+      processors: [service-graphs, span-metrics]
+
+usage_report:
+  reporting_enabled: false

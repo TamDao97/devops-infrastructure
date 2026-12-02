@@ -1,0 +1,429 @@
+name: cloudmart
+
+x-logging: &default-logging
+  driver: json-file
+  options:
+    max-size: "10m"
+    max-file: "3"
+
+x-app-env: &app-env
+  ASPNETCORE_ENVIRONMENT: Production
+  ASPNETCORE_URLS: http://+:8080
+  Jwt__Issuer: cloudmart-identity
+  Jwt__Audience: cloudmart-api
+  Jwt__Key: ${JWT_KEY:?Set JWT_KEY in .env}
+  Mongo__ConnectionString: mongodb://${MONGO_USER:-cloudmart}:${MONGO_PASSWORD:?Set MONGO_PASSWORD in .env}@mongo:27017/?authSource=admin
+  Mongo__CaptureCommandText: "true"
+  RabbitMq__ConnectionString: amqp://${RABBITMQ_USER:-cloudmart}:${RABBITMQ_PASSWORD:?Set RABBITMQ_PASSWORD in .env}@rabbitmq:5672/
+  Observability__OtlpEndpoint: http://otel-collector:4317
+  Observability__LogsEndpoint: http://otel-collector:4318/v1/logs
+  DOTNET_NOLOGO: "true"
+
+services:
+  mongo:
+    image: mongo:8.0.38
+    container_name: cloudmart-mongo
+    restart: unless-stopped
+    environment:
+      MONGO_INITDB_ROOT_USERNAME: ${MONGO_USER:-cloudmart}
+      MONGO_INITDB_ROOT_PASSWORD: ${MONGO_PASSWORD:?Set MONGO_PASSWORD in .env}
+    ports:
+      - "127.0.0.1:${MONGO_PORT:-27018}:27017"
+    volumes:
+      - mongo-data:/data/db
+    healthcheck:
+      # A ping does not require authentication, so this avoids a SCRAM
+      # handshake every few seconds on the 2 vCPU lab engine.
+      test: ["CMD-SHELL", "mongosh --quiet --eval \"quit(db.adminCommand('ping').ok ? 0 : 1)\""]
+      interval: 15s
+      timeout: 10s
+      retries: 12
+      start_period: 30s
+    networks: [cloudmart]
+    logging: *default-logging
+
+  rabbitmq:
+    image: rabbitmq:4.2.9-management-alpine
+    container_name: cloudmart-rabbitmq
+    restart: unless-stopped
+    environment:
+      RABBITMQ_DEFAULT_USER: ${RABBITMQ_USER:-cloudmart}
+      RABBITMQ_DEFAULT_PASS: ${RABBITMQ_PASSWORD:?Set RABBITMQ_PASSWORD in .env}
+    ports:
+      - "127.0.0.1:${RABBITMQ_PORT:-5673}:5672"
+      - "127.0.0.1:${RABBITMQ_MANAGEMENT_PORT:-15672}:15672"
+    volumes:
+      - rabbitmq-data:/var/lib/rabbitmq
+    healthcheck:
+      test: ["CMD", "rabbitmq-diagnostics", "-q", "ping"]
+      interval: 10s
+      timeout: 15s
+      retries: 20
+      start_period: 30s
+    networks: [cloudmart]
+    logging: *default-logging
+
+  identity:
+    build:
+      context: ./backend
+      args:
+        PROJECT: CloudMart.Identity
+    container_name: cloudmart-identity
+    restart: unless-stopped
+    environment:
+      <<: *app-env
+      Seed__AdminPassword: ${SEED_ADMIN_PASSWORD:-Admin123!}
+      Seed__CustomerPassword: ${SEED_CUSTOMER_PASSWORD:-Customer123!}
+    depends_on:
+      mongo:
+        condition: service_healthy
+    expose: ["8080"]
+    healthcheck:
+      test: ["CMD-SHELL", "curl -fsS http://localhost:8080/health/ready || exit 1"]
+      interval: 15s
+      timeout: 5s
+      retries: 5
+      start_period: 45s
+    networks: [cloudmart]
+    logging: *default-logging
+
+  catalog:
+    build:
+      context: ./backend
+      args:
+        PROJECT: CloudMart.Catalog
+    container_name: cloudmart-catalog
+    restart: unless-stopped
+    environment:
+      <<: *app-env
+      Seed__ProductCount: ${CATALOG_SEED_COUNT:-20000}
+      Seed__Reset: "false"
+    depends_on:
+      mongo:
+        condition: service_healthy
+    expose: ["8080"]
+    healthcheck:
+      test: ["CMD-SHELL", "curl -fsS http://localhost:8080/health/ready || exit 1"]
+      interval: 15s
+      timeout: 5s
+      retries: 10
+      start_period: 90s
+    networks: [cloudmart]
+    logging: *default-logging
+
+  payments:
+    build:
+      context: ./backend
+      args:
+        PROJECT: CloudMart.Payments
+    container_name: cloudmart-payments
+    restart: unless-stopped
+    environment:
+      <<: *app-env
+    depends_on:
+      mongo:
+        condition: service_healthy
+    expose: ["8080"]
+    healthcheck:
+      test: ["CMD-SHELL", "curl -fsS http://localhost:8080/health/ready || exit 1"]
+      interval: 15s
+      timeout: 5s
+      retries: 5
+      start_period: 45s
+    networks: [cloudmart]
+    logging: *default-logging
+
+  orders:
+    build:
+      context: ./backend
+      args:
+        PROJECT: CloudMart.Orders
+    container_name: cloudmart-orders
+    restart: unless-stopped
+    environment:
+      <<: *app-env
+      Services__CatalogBaseUrl: http://catalog:8080
+      Services__PaymentBaseUrl: http://payments:8080
+    depends_on:
+      mongo:
+        condition: service_healthy
+      rabbitmq:
+        condition: service_healthy
+      catalog:
+        condition: service_healthy
+      payments:
+        condition: service_healthy
+    expose: ["8080"]
+    healthcheck:
+      test: ["CMD-SHELL", "curl -fsS http://localhost:8080/health/ready || exit 1"]
+      interval: 15s
+      timeout: 5s
+      retries: 5
+      start_period: 45s
+    networks: [cloudmart]
+    logging: *default-logging
+
+  notifications:
+    build:
+      context: ./backend
+      args:
+        PROJECT: CloudMart.Notifications
+    container_name: cloudmart-notifications
+    restart: unless-stopped
+    environment:
+      <<: *app-env
+    depends_on:
+      mongo:
+        condition: service_healthy
+      rabbitmq:
+        condition: service_healthy
+    expose: ["8080"]
+    healthcheck:
+      test: ["CMD-SHELL", "curl -fsS http://localhost:8080/health/ready || exit 1"]
+      interval: 15s
+      timeout: 5s
+      retries: 5
+      start_period: 45s
+    networks: [cloudmart]
+    logging: *default-logging
+
+  gateway:
+    build:
+      context: ./backend
+      args:
+        PROJECT: CloudMart.Gateway
+    container_name: cloudmart-gateway
+    restart: unless-stopped
+    environment:
+      <<: *app-env
+      Cors__AllowedOrigins__0: ${WEB_ORIGIN:-http://localhost:8088}
+      Cors__AllowedOrigins__1: ${WEB_DEV_ORIGIN:-http://localhost:4200}
+    depends_on:
+      identity:
+        condition: service_healthy
+      catalog:
+        condition: service_healthy
+      orders:
+        condition: service_healthy
+      payments:
+        condition: service_healthy
+      notifications:
+        condition: service_healthy
+    ports:
+      - "127.0.0.1:${GATEWAY_PORT:-8080}:8080"
+    expose: ["8080"]
+    healthcheck:
+      test: ["CMD-SHELL", "curl -fsS http://localhost:8080/health/live || exit 1"]
+      interval: 15s
+      timeout: 5s
+      retries: 5
+      start_period: 45s
+    networks: [cloudmart]
+    logging: *default-logging
+
+  web:
+    build:
+      context: ./web
+    container_name: cloudmart-web
+    restart: unless-stopped
+    depends_on:
+      gateway:
+        condition: service_healthy
+    ports:
+      - "127.0.0.1:${WEB_PORT:-8088}:80"
+    expose: ["80"]
+    healthcheck:
+      test: ["CMD-SHELL", "wget -qO- http://localhost/health || exit 1"]
+      interval: 20s
+      timeout: 3s
+      retries: 5
+      start_period: 15s
+    networks: [cloudmart]
+    logging: *default-logging
+
+  mongo-express:
+    image: mongo-express:1.0.2
+    container_name: cloudmart-mongo-express
+    profiles: ["tools"]
+    restart: unless-stopped
+    environment:
+      ME_CONFIG_MONGODB_URL: mongodb://${MONGO_USER:-cloudmart}:${MONGO_PASSWORD}@mongo:27017/?authSource=admin
+      ME_CONFIG_BASICAUTH_USERNAME: ${GRAFANA_ADMIN_USER:-admin}
+      ME_CONFIG_BASICAUTH_PASSWORD: ${GRAFANA_ADMIN_PASSWORD}
+      ME_CONFIG_SITE_BASEURL: /
+    ports:
+      - "127.0.0.1:${MONGO_EXPRESS_PORT:-8089}:8081"
+    depends_on:
+      mongo:
+        condition: service_healthy
+    networks: [cloudmart]
+
+  otel-collector:
+    image: otel/opentelemetry-collector-contrib:0.165.0
+    container_name: cloudmart-otel-collector
+    restart: unless-stopped
+    command: ["--config=/etc/otelcol-contrib/config.yaml"]
+    environment:
+      MONGO_USER: ${MONGO_USER:-cloudmart}
+      MONGO_PASSWORD: ${MONGO_PASSWORD}
+      RABBITMQ_USER: ${RABBITMQ_USER:-cloudmart}
+      RABBITMQ_PASSWORD: ${RABBITMQ_PASSWORD}
+    volumes:
+      - ./infra/otel-collector/config.yaml:/etc/otelcol-contrib/config.yaml:ro
+    ports:
+      - "127.0.0.1:4317:4317"
+      - "127.0.0.1:4318:4318"
+    depends_on:
+      mongo:
+        condition: service_healthy
+      rabbitmq:
+        condition: service_healthy
+    networks: [cloudmart]
+    logging: *default-logging
+
+  tempo:
+    image: grafana/tempo:2.10.10
+    container_name: cloudmart-tempo
+    restart: unless-stopped
+    command: ["-config.file=/etc/tempo.yaml"]
+    volumes:
+      - ./infra/tempo/tempo.yaml:/etc/tempo.yaml:ro
+      - tempo-data:/var/tempo
+    ports:
+      - "127.0.0.1:${TEMPO_PORT:-3205}:3200"
+    networks: [cloudmart]
+    logging: *default-logging
+
+  loki:
+    image: grafana/loki:3.6.20
+    container_name: cloudmart-loki
+    restart: unless-stopped
+    command: ["-config.file=/etc/loki/local-config.yaml"]
+    volumes:
+      - ./infra/loki/loki.yaml:/etc/loki/local-config.yaml:ro
+      - loki-data:/loki
+    ports:
+      - "127.0.0.1:${LOKI_PORT:-3105}:3100"
+    networks: [cloudmart]
+    logging: *default-logging
+
+  prometheus:
+    image: prom/prometheus:v3.16.0
+    container_name: cloudmart-prometheus
+    restart: unless-stopped
+    command:
+      - --config.file=/etc/prometheus/prometheus.yml
+      - --storage.tsdb.path=/prometheus
+      - --storage.tsdb.retention.time=7d
+      - --web.enable-lifecycle
+      - --web.enable-remote-write-receiver
+    volumes:
+      - ./infra/prometheus/prometheus.yml:/etc/prometheus/prometheus.yml:ro
+      - ./infra/prometheus/rules:/etc/prometheus/rules:ro
+      - prometheus-data:/prometheus
+    ports:
+      - "127.0.0.1:${PROMETHEUS_PORT:-9095}:9090"
+    depends_on:
+      - otel-collector
+      - blackbox
+      - alertmanager
+    networks: [cloudmart]
+    logging: *default-logging
+
+  alertmanager:
+    image: prom/alertmanager:v0.35.0
+    container_name: cloudmart-alertmanager
+    restart: unless-stopped
+    command:
+      - --config.file=/etc/alertmanager/alertmanager.yml
+      - --storage.path=/alertmanager
+    volumes:
+      - ./infra/alertmanager/alertmanager.yml:/etc/alertmanager/alertmanager.yml:ro
+      - alertmanager-data:/alertmanager
+    ports:
+      - "127.0.0.1:${ALERTMANAGER_PORT:-9096}:9093"
+    networks: [cloudmart]
+    logging: *default-logging
+
+  blackbox:
+    image: prom/blackbox-exporter:v0.29.1
+    container_name: cloudmart-blackbox
+    restart: unless-stopped
+    command: ["--config.file=/etc/blackbox/blackbox.yml"]
+    volumes:
+      - ./infra/blackbox/blackbox.yml:/etc/blackbox/blackbox.yml:ro
+    expose: ["9115"]
+    networks: [cloudmart]
+    logging: *default-logging
+
+  grafana:
+    image: grafana/grafana:13.3.1
+    container_name: cloudmart-grafana
+    restart: unless-stopped
+    environment:
+      GF_SECURITY_ADMIN_USER: ${GRAFANA_ADMIN_USER:-admin}
+      GF_SECURITY_ADMIN_PASSWORD: ${GRAFANA_ADMIN_PASSWORD:?Set GRAFANA_ADMIN_PASSWORD in .env}
+      GF_USERS_ALLOW_SIGN_UP: "false"
+      GF_AUTH_ANONYMOUS_ENABLED: "false"
+      GF_SERVER_ROOT_URL: ${GRAFANA_ROOT_URL:-http://localhost:3010}
+      GF_DASHBOARDS_DEFAULT_HOME_DASHBOARD_PATH: /var/lib/grafana/dashboards/cloudmart-overview.json
+      GF_ANALYTICS_REPORTING_ENABLED: "false"
+      GF_ANALYTICS_CHECK_FOR_UPDATES: "false"
+    volumes:
+      - ./infra/grafana/provisioning:/etc/grafana/provisioning:ro
+      - ./infra/grafana/dashboards:/var/lib/grafana/dashboards:ro
+      - grafana-data:/var/lib/grafana
+    ports:
+      - "127.0.0.1:${GRAFANA_PORT:-3010}:3000"
+    depends_on:
+      - prometheus
+      - loki
+      - tempo
+    networks: [cloudmart]
+    logging: *default-logging
+
+  load-test:
+    image: grafana/k6:2.4.0
+    container_name: cloudmart-load-test
+    profiles: ["load"]
+    environment:
+      BASE_URL: http://gateway:8080
+      SUMMARY_PATH: /scripts/results/summary.json
+    volumes:
+      - ./loadtest:/scripts:ro
+      - ./loadtest/results:/scripts/results
+    command: ["run", "/scripts/k6.js"]
+    depends_on:
+      gateway:
+        condition: service_healthy
+    networks: [cloudmart]
+    logging: *default-logging
+
+  cloudflared:
+    image: cloudflare/cloudflared:2026.11.0
+    container_name: cloudmart-cloudflared
+    profiles: ["cloudflare"]
+    restart: unless-stopped
+    command: ["tunnel", "--no-autoupdate", "run"]
+    environment:
+      TUNNEL_TOKEN: ${CLOUDFLARE_TUNNEL_TOKEN:-}
+    depends_on:
+      gateway:
+        condition: service_healthy
+      web:
+        condition: service_started
+    networks: [cloudmart]
+    logging: *default-logging
+
+networks:
+  cloudmart:
+    name: cloudmart-net
+
+volumes:
+  mongo-data:
+  rabbitmq-data:
+  prometheus-data:
+  grafana-data:
+  loki-data:
+  tempo-data:
+  alertmanager-data:

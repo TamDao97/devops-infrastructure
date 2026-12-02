@@ -1,0 +1,63 @@
+:host {
+  display: block;
+}
+
+.not-found {
+  position: relative;
+  display: grid;
+  place-items: center;
+  min-height: 100vh;
+  padding: 1.5rem;
+  overflow: hidden;
+}
+
+.glow {
+  position: absolute;
+  inset: -20%;
+  background:
+    radial-gradient(700px 480px at 30% 30%, rgba(34, 211, 238, 0.14), transparent 65%),
+    radial-gradient(600px 420px at 70% 70%, rgba(99, 102, 241, 0.16), transparent 62%);
+  pointer-events: none;
+}
+
+.not-found-card {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 0.7rem;
+  width: min(100%, 560px);
+  padding: 2rem;
+}
+
+.brand-mark {
+  display: grid;
+  place-items: center;
+  width: 3rem;
+  height: 3rem;
+  border-radius: 14px;
+  color: #04121b;
+  background: linear-gradient(135deg, var(--accent), #818cf8);
+  box-shadow: 0 12px 30px rgba(34, 211, 238, 0.25);
+}
+
+.not-found-card h1 {
+  font-size: clamp(1.8rem, 4vw, 2.5rem);
+  letter-spacing: -0.04em;
+}
+
+.not-found-card p {
+  font-size: 0.9rem;
+  line-height: 1.6;
+}
+
+.not-found-card .row {
+  margin-top: 0.6rem;
+}
+
+.not-found-card .hint {
+  margin-top: 0.8rem;
+  padding-top: 0.8rem;
+  border-top: 1px solid var(--border);
+  width: 100%;
+}

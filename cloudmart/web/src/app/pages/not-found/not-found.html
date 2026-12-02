@@ -1,0 +1,25 @@
+<div class="not-found">
+  <div class="glow"></div>
+  <div class="card not-found-card">
+    <span class="brand-mark"><app-icon name="cloud" /></span>
+    <span class="eyebrow">404 · route not found</span>
+    <h1>Trang này không tồn tại</h1>
+    <p class="muted">
+      Đường dẫn không khớp với route nào của CloudMart. Có thể bạn gõ sai URL hoặc
+      deep-link cũ đã bị thay đổi.
+    </p>
+    <div class="row wrap">
+      <a class="btn btn-primary" [routerLink]="session.isAuthenticated() ? '/catalog' : '/login'">
+        <app-icon name="grid" />
+        {{ session.isAuthenticated() ? 'Về Catalog' : 'Về trang đăng nhập' }}
+      </a>
+      @if (session.isAuthenticated()) {
+        <a class="btn btn-secondary" routerLink="/notifications">
+          <app-icon name="bell" />
+          Notifications
+        </a>
+      }
+    </div>
+    <p class="hint mono">GET /unknown → SPA fallback → 404</p>
+  </div>
+</div>

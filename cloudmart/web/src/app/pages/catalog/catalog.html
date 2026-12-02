@@ -1,0 +1,283 @@
+<div class="page stack">
+  <div class="page-head">
+    <div>
+      <span class="eyebrow">Shop / Catalog</span>
+      <h2>Product catalog</h2>
+      <p class="muted">
+        20.000 sản phẩm seed trên MongoDB. Đổi query mode để thấy khác biệt giữa
+        <code>$text</code> index và regex collection scan.
+      </p>
+    </div>
+    <div class="row wrap">
+      <button class="btn btn-secondary" type="button" (click)="applyFilters()" [disabled]="loading()">
+        <app-icon name="refresh" />
+        Làm mới
+      </button>
+      <a class="btn btn-secondary" routerLink="/orders">
+        <app-icon name="cart" />
+        Đơn hàng
+      </a>
+    </div>
+  </div>
+
+  <form class="card card-pad filters" (ngSubmit)="applyFilters()">
+    <div class="filter-grid">
+      <div class="field search-field">
+        <label for="catalog-search">Tìm kiếm</label>
+        <div class="search-box">
+          <app-icon name="search" />
+          <input
+            id="catalog-search"
+            class="input"
+            name="search"
+            placeholder="wireless headphones, mechanical keyboard..."
+            autocomplete="off"
+            [(ngModel)]="search"
+          />
+        </div>
+      </div>
+
+      <div class="field">
+        <label for="catalog-category">Danh mục</label>
+        <select
+          id="catalog-category"
+          class="select"
+          name="category"
+          [ngModel]="category"
+          (ngModelChange)="category = $event; applyFilters()"
+        >
+          <option value="">Tất cả danh mục</option>
+          @for (item of categories(); track item.category) {
+            <option [value]="item.category">{{ item.category }} ({{ item.count }})</option>
+          }
+        </select>
+      </div>
+
+      <div class="field">
+        <label for="catalog-sort">Sắp xếp</label>
+        <select
+          id="catalog-sort"
+          class="select"
+          name="sort"
+          [ngModel]="sort"
+          (ngModelChange)="sort = $event; applyFilters()"
+        >
+          <option value="newest">Mới nhất</option>
+          <option value="price_asc">Giá tăng dần</option>
+          <option value="price_desc">Giá giảm dần</option>
+          <option value="rating">Đánh giá cao</option>
+        </select>
+      </div>
+
+      <div class="field price-field">
+        <label for="catalog-min">Giá từ</label>
+        <input
+          id="catalog-min"
+          class="input"
+          name="minPrice"
+          type="number"
+          min="0"
+          step="10"
+          placeholder="0"
+          [(ngModel)]="minPrice"
+        />
+      </div>
+
+      <div class="field price-field">
+        <label for="catalog-max">Đến</label>
+        <input
+          id="catalog-max"
+          class="input"
+          name="maxPrice"
+          type="number"
+          min="0"
+          step="10"
+          placeholder="1500"
+          [(ngModel)]="maxPrice"
+        />
+      </div>
+
+      <div class="filter-actions">
+        <button class="btn btn-primary" type="submit" [disabled]="loading()">
+          <app-icon name="search" />
+          Tìm
+        </button>
+        <button class="btn btn-ghost" type="button" (click)="clearFilters()" [disabled]="loading()">
+          Xóa lọc
+        </button>
+      </div>
+    </div>
+
+    <div class="filter-extras">
+      <div class="mode-control">
+        <span class="label">Query mode</span>
+        <div class="segmented">
+          <button
+            type="button"
+            [class.active]="mode === 'optimized'"
+            (click)="setMode('optimized')"
+          >
+            optimized · $text
+          </button>
+          <button
+            type="button"
+            [class.active]="mode === 'naive'"
+            (click)="setMode('naive')"
+          >
+            naive · regex
+          </button>
+        </div>
+      </div>
+      <p class="hint">
+        @if (mode === 'optimized') {
+          Dùng text index <code>ix_products_text</code>. Phù hợp để so sánh docsExamined
+          với số kết quả trả về trong Query Lab.
+        } @else {
+          Regex không dùng được text index. Với 20.000 docs, thời gian và docsExamined
+          sẽ tăng rõ rệt.
+        }
+      </p>
+    </div>
+  </form>
+
+  @if (error()) {
+    <div class="alert alert-danger" role="alert">
+      <app-icon name="alert" />
+      <span>{{ error() }}</span>
+    </div>
+  }
+
+  @if (!loading() && !error()) {
+    <div class="result-bar">
+      <div class="row wrap">
+        <span class="result-count"><strong>{{ total() }}</strong> sản phẩm</span>
+        <span
+          class="badge"
+          [class]="'badge ' + (resultMode() === 'regex' ? 'badge-danger' : 'badge-success')"
+        >
+          {{ resultMode() === 'regex' ? 'NAIVE · REGEX' : 'OPTIMIZED · $TEXT' }}
+        </span>
+        <span class="badge badge-info">{{ tookMs() }} ms</span>
+      </div>
+      <span class="mono muted index-hint">{{ indexHint() }}</span>
+    </div>
+  }
+
+  @if (loading()) {
+    <div class="product-grid">
+      @for (item of [1, 2, 3, 4, 5, 6, 7, 8]; track item) {
+        <div class="card product-card skeleton-card">
+          <div class="skeleton skeleton-thumb"></div>
+          <div class="skeleton" style="height: 14px; width: 38%"></div>
+          <div class="skeleton" style="height: 21px; width: 82%"></div>
+          <div class="skeleton" style="height: 13px; width: 64%"></div>
+          <div class="skeleton" style="height: 34px; width: 100%; margin-top: auto"></div>
+        </div>
+      }
+    </div>
+  } @else if (products().length === 0 && !error()) {
+    <div class="card empty-state">
+      <app-icon name="search" />
+      <h3>Không tìm thấy sản phẩm</h3>
+      <p>Thử từ khóa khác, bỏ lọc danh mục hoặc khoảng giá.</p>
+      <button class="btn btn-secondary btn-sm" type="button" (click)="clearFilters()">
+        Xóa toàn bộ lọc
+      </button>
+    </div>
+  } @else {
+    <div class="product-grid">
+      @for (product of products(); track product.id) {
+        <article class="card product-card">
+          <div class="product-top">
+            <div [class]="'thumb thumb-' + product.category.toLowerCase()">
+              <span>{{ product.category.charAt(0) }}</span>
+            </div>
+            <div class="product-heading">
+              <span class="product-category">{{ product.category }} · {{ product.brand }}</span>
+              <h3 class="product-name">{{ product.name }}</h3>
+            </div>
+          </div>
+
+          <p class="product-description">{{ product.description }}</p>
+
+          <div class="tag-row">
+            @for (tag of product.tags.slice(0, 3); track tag) {
+              <span class="tag">{{ tag }}</span>
+            }
+          </div>
+
+          <div class="product-meta">
+            <span class="rating">★ {{ product.rating.toFixed(1) }}</span>
+            <span class="dot-sep">·</span>
+            <span class="mono muted">{{ product.sku }}</span>
+            <span
+              class="badge stock-badge"
+              [class]="'badge stock-badge ' + (product.stock > 20 ? 'badge-success' : product.stock > 0 ? 'badge-warning' : 'badge-danger')"
+            >
+              {{ product.stock > 0 ? 'còn ' + product.stock : 'hết hàng' }}
+            </span>
+          </div>
+
+          <div class="product-footer">
+            <div class="price">
+              {{ product.price | currency: 'USD' : 'symbol' : '1.0-2' }}
+            </div>
+            <div class="buy-row">
+              <select
+                class="select qty-select"
+                [ngModel]="quantities[product.id]"
+                (ngModelChange)="quantities[product.id] = $event"
+                [disabled]="product.stock === 0 || buying() === product.id"
+                aria-label="Số lượng"
+              >
+                @for (quantity of quantityOptions(product); track quantity) {
+                  <option [ngValue]="quantity">{{ quantity }}</option>
+                }
+              </select>
+              <button
+                class="btn btn-primary btn-sm buy-btn"
+                type="button"
+                (click)="buy(product)"
+                [disabled]="buying() === product.id || product.stock === 0"
+              >
+                @if (buying() === product.id) {
+                  <span class="spinner"></span>
+                } @else {
+                  <app-icon name="cart" />
+                }
+                Mua
+              </button>
+            </div>
+          </div>
+        </article>
+      }
+    </div>
+
+    <div class="pagination">
+      <span class="page-info">
+        Hiển thị {{ rangeStart() }}–{{ rangeEnd() }} trên {{ total() }} sản phẩm
+      </span>
+      <div class="pager-actions">
+        <button
+          class="btn btn-secondary btn-sm"
+          type="button"
+          (click)="setPage(page() - 1)"
+          [disabled]="page() <= 1"
+        >
+          <app-icon name="chevron-left" />
+          Trước
+        </button>
+        <span class="page-info">Trang {{ page() }} / {{ totalPages() }}</span>
+        <button
+          class="btn btn-secondary btn-sm"
+          type="button"
+          (click)="setPage(page() + 1)"
+          [disabled]="page() >= totalPages()"
+        >
+          Sau
+          <app-icon name="chevron-right" />
+        </button>
+      </div>
+    </div>
+  }
+</div>

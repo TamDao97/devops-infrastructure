@@ -1,0 +1,402 @@
+<div class="page stack">
+  <div class="page-head">
+    <div>
+      <span class="eyebrow">Operations / Lab</span>
+      <h2>Ops &amp; chaos lab</h2>
+      <p class="muted">
+        Điều khiển fault injection theo từng service qua gateway admin route, rồi quan sát
+        latency, error rate, retry, circuit breaker và compensation trong Grafana/Tempo.
+      </p>
+    </div>
+    <div class="row wrap">
+      <button class="btn btn-danger" type="button" (click)="resetAll()" [disabled]="loadingAll()">
+        @if (loadingAll()) {
+          <span class="spinner"></span>
+        } @else {
+          <app-icon name="x" />
+        }
+        Reset tất cả
+      </button>
+      <button class="btn btn-secondary" type="button" (click)="loadAll()" [disabled]="loadingAll()">
+        <app-icon name="refresh" />
+        Tải trạng thái
+      </button>
+      <a
+        class="btn btn-secondary"
+        [href]="config.config().grafanaUrl + '/d/cloudmart-query-lab'"
+        target="_blank"
+        rel="noreferrer"
+      >
+        <app-icon name="chart" />
+        Query Lab
+      </a>
+    </div>
+  </div>
+
+  <div class="alert alert-info">
+    <app-icon name="zap" />
+    <span>
+      Chaos route: <code>GET/POST/DELETE /api/ops/&#123;service&#125;/chaos</code>.
+      Yêu cầu JWT role Admin. Fault không ảnh hưởng <code>/health</code> để container
+      không bị restart; preset có thể tự hết hạn qua <code>durationSeconds</code>.
+    </span>
+  </div>
+
+  <div class="chaos-grid">
+    @for (svc of services; track svc.key) {
+      <article class="card chaos-card">
+        <header class="chaos-head">
+          <span class="chaos-icon"><app-icon [name]="svc.icon" /></span>
+          <div class="chaos-title">
+            <div class="row">
+              <h3>{{ svc.title }}</h3>
+              @if (isActive(snapshots()[svc.key])) {
+                <span class="badge badge-danger">
+                  <span class="status-dot"></span>
+                  injecting
+                </span>
+              } @else {
+                <span class="badge badge-success">
+                  <span class="status-dot"></span>
+                  clean
+                </span>
+              }
+            </div>
+            <span class="chaos-role">{{ svc.role }}</span>
+          </div>
+          @if (busy()[svc.key]) {
+            <span class="spinner chaos-spinner"></span>
+          }
+        </header>
+
+        <p class="chaos-description">{{ svc.description }}</p>
+
+        @if (snapshots()[svc.key]; as snapshot) {
+          <div class="chaos-state">
+            <div class="state-item">
+              <span>latency</span>
+              <strong>{{ snapshot.latencyMs }} ms</strong>
+            </div>
+            <div class="state-item">
+              <span>error rate</span>
+              <strong>{{ snapshot.errorRatePercent }}%</strong>
+            </div>
+            <div class="state-item">
+              <span>fail next</span>
+              <strong>{{ snapshot.failNext }}</strong>
+            </div>
+            <div class="state-item">
+              <span>injected</span>
+              <strong>{{ snapshot.injectedCount }}</strong>
+            </div>
+          </div>
+        } @else {
+          <div class="chaos-state state-loading">
+            <span class="skeleton" style="height: 38px; width: 100%"></span>
+          </div>
+        }
+
+        @if (cardErrors()[svc.key]) {
+          <div class="alert alert-danger compact-alert">
+            <app-icon name="alert" />
+            <span>{{ cardErrors()[svc.key] }}</span>
+          </div>
+        }
+
+        <div class="preset-grid">
+          @for (preset of presets; track preset.value) {
+            <button
+              class="preset-btn"
+              type="button"
+              [class.active]="isPresetActive(snapshots()[svc.key], preset.value)"
+              [disabled]="busy()[svc.key]"
+              (click)="applyPreset(svc.key, preset.value)"
+            >
+              <span>{{ preset.label }}</span>
+              <small>{{ preset.hint }}</small>
+            </button>
+          }
+        </div>
+
+        <details class="custom-chaos">
+          <summary>Tuỳ chỉnh thông số</summary>
+          <div class="custom-grid">
+            <div class="field">
+              <label [for]="svc.key + '-latency'">Latency (ms)</label>
+              <input
+                [id]="svc.key + '-latency'"
+                class="input"
+                type="number"
+                min="0"
+                max="30000"
+                step="100"
+                [(ngModel)]="custom[svc.key].latencyMs"
+              />
+            </div>
+            <div class="field">
+              <label [for]="svc.key + '-error'">Error rate (%)</label>
+              <input
+                [id]="svc.key + '-error'"
+                class="input"
+                type="number"
+                min="0"
+                max="100"
+                [(ngModel)]="custom[svc.key].errorRatePercent"
+              />
+            </div>
+            <div class="field">
+              <label [for]="svc.key + '-fail'">Fail next</label>
+              <input
+                [id]="svc.key + '-fail'"
+                class="input"
+                type="number"
+                min="0"
+                max="1000"
+                [(ngModel)]="custom[svc.key].failNext"
+              />
+            </div>
+            <div class="field">
+              <label [for]="svc.key + '-duration'">Tự reset sau (s)</label>
+              <input
+                [id]="svc.key + '-duration'"
+                class="input"
+                type="number"
+                min="0"
+                max="3600"
+                [(ngModel)]="custom[svc.key].durationSeconds"
+              />
+            </div>
+          </div>
+          <button
+            class="btn btn-primary btn-sm"
+            type="button"
+            [disabled]="busy()[svc.key]"
+            (click)="applyCustom(svc.key)"
+          >
+            <app-icon name="zap" />
+            Áp custom
+          </button>
+        </details>
+
+        <footer class="chaos-footer">
+          <span class="hint">
+            @if (snapshots()[svc.key]; as snapshot) {
+              Cập nhật {{ relativeTime(snapshot.updatedAt) }}
+              @if (snapshot.resetAt) {
+                · tự reset {{ relativeTime(snapshot.resetAt) }}
+              }
+            } @else {
+              Chưa tải trạng thái
+            }
+          </span>
+          <button
+            class="btn btn-ghost btn-sm"
+            type="button"
+            [disabled]="busy()[svc.key]"
+            (click)="reset(svc.key)"
+          >
+            <app-icon name="refresh" />
+            Reset
+          </button>
+        </footer>
+      </article>
+    }
+  </div>
+
+  <section class="card lab-card">
+    <div class="lab-head">
+      <div>
+        <span class="eyebrow">Query optimization practice</span>
+        <h3>MongoDB explain: $text index vs regex COLLSCAN</h3>
+        <p class="muted">
+          Cùng một từ khóa, chạy hai mode và so sánh <code>docsExamined</code> /
+          <code>keysExamined</code> với <code>nReturned</code>. Dataset seed 20.000 sản phẩm.
+        </p>
+      </div>
+      <div class="row wrap">
+        <a
+          [href]="config.config().grafanaUrl + '/d/cloudmart-query-lab'"
+          class="btn btn-secondary btn-sm"
+          target="_blank"
+          rel="noreferrer"
+        >
+          <app-icon name="chart" />
+          Grafana dashboard
+        </a>
+        <a
+          [href]="config.config().prometheusUrl + '/graph'"
+          class="btn btn-secondary btn-sm"
+          target="_blank"
+          rel="noreferrer"
+        >
+          <app-icon name="spark" />
+          Prometheus
+        </a>
+      </div>
+    </div>
+
+    <div class="lab-controls">
+      <div class="field lab-search">
+        <label for="lab-search">Từ khóa</label>
+        <div class="search-box">
+          <app-icon name="search" />
+          <input
+            id="lab-search"
+            class="input"
+            [(ngModel)]="labSearch"
+            (keyup.enter)="compareLab()"
+            placeholder="wireless headphones"
+          />
+        </div>
+      </div>
+      <div class="field">
+        <label for="lab-category">Danh mục</label>
+        <select id="lab-category" class="select" [(ngModel)]="labCategory">
+          <option value="">Tất cả</option>
+          <option value="Laptop">Laptop</option>
+          <option value="Phone">Phone</option>
+          <option value="Audio">Audio</option>
+          <option value="Camera">Camera</option>
+          <option value="Gaming">Gaming</option>
+          <option value="Accessories">Accessories</option>
+        </select>
+      </div>
+      <button class="btn btn-primary" type="button" (click)="compareLab()" [disabled]="labBusy().optimized || labBusy().naive">
+        @if (labBusy().optimized || labBusy().naive) {
+          <span class="spinner"></span>
+        } @else {
+          <app-icon name="spark" />
+        }
+        So sánh 2 mode
+      </button>
+    </div>
+
+    <div class="example-row">
+      <span class="hint">Ví dụ nhanh:</span>
+      <button class="example-chip" type="button" (click)="useExample('wireless headphones')">wireless headphones</button>
+      <button class="example-chip" type="button" (click)="useExample('mechanical keyboard')">mechanical keyboard</button>
+      <button class="example-chip" type="button" (click)="useExample('camera')">camera</button>
+      <button class="example-chip" type="button" (click)="useExample('4k')">4k</button>
+    </div>
+
+    @if (labError()) {
+      <div class="alert alert-danger" role="alert">
+        <app-icon name="alert" />
+        <span>{{ labError() }}</span>
+      </div>
+    }
+
+    <div class="lab-grid">
+      @if (labResults().optimized; as result) {
+        <article class="lab-panel optimized-panel">
+          <header class="lab-panel-head">
+            <div class="row">
+              <span class="badge badge-success">optimized · $text</span>
+              <span class="mono muted">execution {{ result.executionTimeMillis }} ms</span>
+            </div>
+            <span class="lab-verdict" [class.bad]="result.totalDocsExamined > 1000 && result.totalDocsExamined > result.nReturned * 10">
+              {{ result.totalDocsExamined > 1000 && result.totalDocsExamined > result.nReturned * 10 ? 'scan nặng' : 'index hiệu quả' }}
+            </span>
+          </header>
+          <div class="lab-metrics">
+            <div class="lab-metric">
+              <span>docs examined</span>
+              <strong>{{ result.totalDocsExamined }}</strong>
+            </div>
+            <div class="lab-metric">
+              <span>keys examined</span>
+              <strong>{{ result.totalKeysExamined }}</strong>
+            </div>
+            <div class="lab-metric">
+              <span>returned</span>
+              <strong>{{ result.nReturned }}</strong>
+            </div>
+          </div>
+          <div class="plan-stages">
+            @for (stage of result.planStages; track $index) {
+              <span class="plan-stage">{{ stage }}</span>
+            }
+          </div>
+          <details class="raw-explain">
+            <summary>Raw explain (executionStats)</summary>
+            <pre>{{ result.rawExplain }}</pre>
+          </details>
+        </article>
+      } @else {
+        <article class="lab-panel">
+          <div class="lab-placeholder">
+            @if (labBusy().optimized) {
+              <span class="spinner"></span>
+              <span>Đang chạy optimized explain...</span>
+            } @else {
+              <app-icon name="database" />
+              <span>Chưa chạy optimized mode.</span>
+            }
+          </div>
+        </article>
+      }
+
+      @if (labResults().naive; as result) {
+        <article class="lab-panel naive-panel">
+          <header class="lab-panel-head">
+            <div class="row">
+              <span class="badge badge-danger">naive · regex</span>
+              <span class="mono muted">execution {{ result.executionTimeMillis }} ms</span>
+            </div>
+            <span class="lab-verdict" [class.bad]="result.totalDocsExamined > 1000 && result.totalDocsExamined > result.nReturned * 10">
+              {{ result.totalDocsExamined > 1000 && result.totalDocsExamined > result.nReturned * 10 ? 'scan nặng' : 'index hiệu quả' }}
+            </span>
+          </header>
+          <div class="lab-metrics">
+            <div class="lab-metric">
+              <span>docs examined</span>
+              <strong>{{ result.totalDocsExamined }}</strong>
+            </div>
+            <div class="lab-metric">
+              <span>keys examined</span>
+              <strong>{{ result.totalKeysExamined }}</strong>
+            </div>
+            <div class="lab-metric">
+              <span>returned</span>
+              <strong>{{ result.nReturned }}</strong>
+            </div>
+          </div>
+          <div class="plan-stages">
+            @for (stage of result.planStages; track $index) {
+              <span class="plan-stage">{{ stage }}</span>
+            }
+          </div>
+          <details class="raw-explain">
+            <summary>Raw explain (executionStats)</summary>
+            <pre>{{ result.rawExplain }}</pre>
+          </details>
+        </article>
+      } @else {
+        <article class="lab-panel">
+          <div class="lab-placeholder">
+            @if (labBusy().naive) {
+              <span class="spinner"></span>
+              <span>Đang chạy naive explain...</span>
+            } @else {
+              <app-icon name="database" />
+              <span>Chưa chạy naive mode.</span>
+            }
+          </div>
+        </article>
+      }
+    </div>
+
+    <div class="lab-footer">
+      <span class="hint">
+        Kỳ vọng: optimized dùng <code>IXSCAN</code> trên <code>ix_products_text</code> và
+        docsExamined gần nReturned; naive dùng <code>COLLSCAN</code> và docsExamined ~ toàn bộ
+        collection.
+      </span>
+      <div class="row wrap">
+        <a [href]="config.config().alertmanagerUrl" target="_blank" rel="noreferrer">Alertmanager</a>
+        <a [href]="config.config().rabbitmqUrl" target="_blank" rel="noreferrer">RabbitMQ</a>
+        <a [href]="config.config().tempoUrl" target="_blank" rel="noreferrer">Tempo API</a>
+      </div>
+    </div>
+  </section>
+</div>

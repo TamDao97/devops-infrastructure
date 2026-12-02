@@ -1,0 +1,135 @@
+<div class="shell">
+  <div class="scrim" [class.visible]="navOpen()" (click)="closeNav()"></div>
+
+  <aside class="sidebar" [class.open]="navOpen()">
+    <a class="brand" routerLink="/catalog" (click)="closeNav()">
+      <span class="brand-mark"><app-icon name="cloud" /></span>
+      <span class="brand-copy">
+        <strong>CloudMart</strong>
+        <small>Observability Lab</small>
+      </span>
+    </a>
+
+    <nav class="nav" aria-label="Điều hướng chính">
+      <span class="nav-label">Workspace</span>
+      <a routerLink="/catalog" routerLinkActive="active" (click)="closeNav()">
+        <app-icon name="grid" />
+        <span>Catalog</span>
+      </a>
+      <a routerLink="/orders" routerLinkActive="active" (click)="closeNav()">
+        <app-icon name="cart" />
+        <span>Orders</span>
+      </a>
+      <a routerLink="/notifications" routerLinkActive="active" (click)="closeNav()">
+        <app-icon name="bell" />
+        <span>Notifications</span>
+        @if (notifications.unread() > 0) {
+          <span class="nav-count">{{ notifications.unread() }}</span>
+        }
+      </a>
+
+      @if (session.isAdmin()) {
+        <span class="nav-label nav-label-spaced">Operations</span>
+        <a routerLink="/ops" routerLinkActive="active" (click)="closeNav()">
+          <app-icon name="sliders" />
+          <span>Ops &amp; chaos lab</span>
+          <span class="nav-admin">admin</span>
+        </a>
+      }
+    </nav>
+
+    <div class="sidebar-section">
+      <span class="nav-label">Observability</span>
+      <a [href]="config.config().grafanaUrl" target="_blank" rel="noreferrer">
+        <app-icon name="chart" />
+        <span>Grafana</span>
+        <app-icon class="external" name="external" />
+      </a>
+      <a [href]="config.config().prometheusUrl" target="_blank" rel="noreferrer">
+        <app-icon name="spark" />
+        <span>Prometheus</span>
+        <app-icon class="external" name="external" />
+      </a>
+      <a [href]="config.config().alertmanagerUrl" target="_blank" rel="noreferrer">
+        <app-icon name="alert" />
+        <span>Alertmanager</span>
+        <app-icon class="external" name="external" />
+      </a>
+      <a [href]="config.config().rabbitmqUrl" target="_blank" rel="noreferrer">
+        <app-icon name="box" />
+        <span>RabbitMQ</span>
+        <app-icon class="external" name="external" />
+      </a>
+    </div>
+
+    <div class="sidebar-footer">
+      <div class="env-chip">
+        <span class="status-dot"></span>
+        Local lab
+      </div>
+      <p>.NET 10 · Angular 21<br />OTel · MongoDB · RabbitMQ</p>
+    </div>
+  </aside>
+
+  <div class="main">
+    <header class="topbar">
+      <button class="icon-btn menu-btn" type="button" (click)="toggleNav()" aria-label="Mở menu">
+        <app-icon name="menu" />
+      </button>
+
+      <div class="topbar-title">
+        <span class="eyebrow">{{ meta().section }} / CloudMart</span>
+        <h1>{{ meta().title }}</h1>
+      </div>
+
+      <div class="topbar-actions">
+        <a
+          class="icon-btn hide-mobile"
+          [href]="config.config().grafanaUrl"
+          target="_blank"
+          rel="noreferrer"
+          title="Mở Grafana"
+        >
+          <app-icon name="chart" />
+        </a>
+
+        <a class="icon-btn" routerLink="/notifications" title="Thông báo">
+          <app-icon name="bell" />
+          @if (notifications.unread() > 0) {
+            <span class="unread-dot">{{ notifications.unread() > 9 ? '9+' : notifications.unread() }}</span>
+          }
+        </a>
+
+        <div class="user-chip">
+          <span class="avatar">{{ initials() }}</span>
+          <span class="user-copy">
+            <strong>{{ session.user()?.displayName }}</strong>
+            <small>{{ session.user()?.role }}</small>
+          </span>
+        </div>
+
+        <button class="icon-btn" type="button" (click)="logout()" title="Đăng xuất">
+          <app-icon name="logout" />
+        </button>
+      </div>
+    </header>
+
+    <main class="content">
+      <router-outlet />
+    </main>
+  </div>
+</div>
+
+<div class="toast-host" aria-live="polite">
+  @for (toast of toastService.toasts(); track toast.id) {
+    <div class="toast" [class]="'toast toast-' + toast.kind">
+      <app-icon
+        [name]="toast.kind === 'success' ? 'check' : toast.kind === 'error' ? 'alert' : 'spark'"
+      />
+      <span>{{ toast.message }}</span>
+      <button class="toast-close" type="button" (click)="toastService.dismiss(toast.id)" aria-label="Đóng">
+        <app-icon name="x" />
+      </button>
+    </div>
+  }
+</div>
